@@ -1,9 +1,15 @@
 /*
  * Parallel bitonic sort using CUDA.
+ *
+ * Version 4: each thread handles four pairs, so a block covers four times
+ * as many values and even more steps fit into one launch.
+ *
  * Compile with
- * nvcc -arch=sm_11 bitonic_sort.cu
+ * nvcc -arch=sm_86 src/four_pairs.cu -o four_pairs
+ *
+ * Starting code: https://gist.github.com/mre/1392067
  * Based on http://www.tools-of-computing.com/tc/CS/Sorts/bitonic_sort.htm
- * License: BSD 3
+ * License of the starting code: BSD 3
  */
 
 #include <stdlib.h>
@@ -13,7 +19,7 @@
 #include <stdint.h>
 
 /* Array size for the sort (power of two) */
-/* Final benchmarking uses 2^30 values */
+/* The published timings sort 2^30 values */
 #define ARRAY_SIZE (1<<30)
 /* Threads per block */
 #define THREADS 256
@@ -55,11 +61,10 @@ bool verify_sorted(const uint32_t *arr, int length) {
 }
 
 /*
- * Modification #3 - have each thread operate on multiple pairs of values to
- * increase cache reuse. The PAIRS_PER_THREAD constant controls how many pairs
- * each thread processes per j/set iteration.  The kernel below performs a
- * single bitonic step and is used when cross-block synchronization is
- * required.
+ * Each thread operates on multiple pairs of values. The PAIRS_PER_THREAD
+ * constant controls how many pairs each thread processes per j iteration. The
+ * kernel below performs a single bitonic step and is used when cross-block
+ * synchronization is required.
  */
 __global__ void bitonic_step(uint32_t *dev_values, unsigned int j, unsigned int k)
 {
@@ -88,9 +93,9 @@ __global__ void bitonic_step(uint32_t *dev_values, unsigned int j, unsigned int 
 }
 
 /*
- * When all data for a given j/set value fits within a block, multiple j/set
- * iterations can be combined inside one kernel using __syncthreads().  This
- * kernel incorporates the additional per-thread loop from modification #3.
+ * When all data for a given j value fits within a block, multiple j iterations
+ * can be combined inside one kernel using __syncthreads(). This kernel also
+ * loops over PAIRS_PER_THREAD pairs in each thread.
  */
 __global__ void bitonic_block(uint32_t *dev_values, unsigned int j_start,
                               unsigned int j_end, unsigned int k)

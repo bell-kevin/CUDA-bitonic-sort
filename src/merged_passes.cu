@@ -1,9 +1,15 @@
 /*
  * Parallel bitonic sort using CUDA.
+ *
+ * Version 3: steps that stay inside one block of threads share a single
+ * kernel launch, which means fewer trips through the whole array.
+ *
  * Compile with
- * nvcc -arch=sm_11 bitonic_sort.cu
+ * nvcc -arch=sm_86 src/merged_passes.cu -o merged_passes
+ *
+ * Starting code: https://gist.github.com/mre/1392067
  * Based on http://www.tools-of-computing.com/tc/CS/Sorts/bitonic_sort.htm
- * License: BSD 3
+ * License of the starting code: BSD 3
  */
 
 #include <stdlib.h>
@@ -12,7 +18,7 @@
 #include <chrono>
 
 /* Array size must be power of 2 */
-/* Use 2^30 values for timing comparisons as noted in the README. */
+/* The published timings sort 2^30 values. */
 #define ARRAY_SIZE (1<<30)
 #define THREADS 256
 #define BLOCKS ((ARRAY_SIZE/2 + THREADS - 1) / THREADS)
@@ -73,9 +79,9 @@ __global__ void bitonic_step(float *dev_values, unsigned int j, unsigned int k)
 }
 
 /*
- * Modification #2 - merge together kernel launches. The kernel iterates over a
- * range of j/set values with __syncthreads() so that multiple minor steps are
- * executed per launch when data is contained within a block.
+ * Merged launches. The kernel iterates over a range of j values with
+ * __syncthreads() so that multiple minor steps are executed per launch when
+ * data is contained within a block.
  */
 __global__ void bitonic_block(float *dev_values, unsigned int j_start, unsigned int j_end, unsigned int k)
 {

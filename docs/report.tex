@@ -1,0 +1,60 @@
+\documentclass{article}
+\usepackage{booktabs}
+\usepackage{pgfplots}
+\usepackage{amsmath}
+\begin{document}
+\title{CUDA Bitonic Sort Optimization}
+\author{Kevin Bell}
+\date{August 2025}
+\maketitle
+
+\section{Overview}
+This report summarizes timing results for a baseline bitonic sort and three faster versions of it. The baseline is \texttt{baseline.cu}, and the improved versions are \texttt{no\_idle\_threads.cu}, \texttt{merged\_passes.cu}, and \texttt{four\_pairs.cu}.
+
+All timings measure kernel execution only. The clock starts after the data reaches the card and stops after \texttt{cudaDeviceSynchronize()}, so copying is not included. The array size was $2^{30}$ values and all tests were compiled for a compute capability 8.6 device.
+
+\section{Results}
+The baseline kernel required 3501.20~ms. Table~\ref{tab:times} lists the measured times and speedup relative to the baseline. Speedup is the baseline time divided by the time of each version. The last column counts how many times each version launches a kernel, and every launch goes through the whole array.
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lrrr}
+\toprule
+Version & Time (ms) & Speedup & Launches \\ \midrule
+Baseline & 3501.20 & 1.00 & 465 \\
+No idle threads & 3497.79 & 1.00 & 465 \\
+Merged passes & 1977.88 & 1.77 & 261 \\
+Four pairs & 1749.70 & 2.00 & 220 \\ \bottomrule
+\end{tabular}
+\caption{Kernel execution times for sorting $2^{30}$ values and speedup over the baseline.}
+\label{tab:times}
+\end{table}
+
+Figure~\ref{fig:speedup} visualizes the speedup achieved by each optimization.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    ybar,
+    symbolic x coords={No idle threads,Merged passes,Four pairs},
+    enlarge x limits=0.3,
+    xtick=data,
+    ylabel={Speedup},
+    ymin=0,ymax=2.2,
+    width=0.9\linewidth,
+    height=5cm
+]
+\addplot coordinates {(No idle threads,1.00) (Merged passes,1.77) (Four pairs,2.00)};
+\end{axis}
+\end{tikzpicture}
+\caption{Speedup relative to the baseline implementation.}
+\label{fig:speedup}
+\end{figure}
+
+\section{Discussion}
+\textbf{No idle threads} has every CUDA thread operate on exactly one pair of indices. It did not change the time, most likely because the idle threads of the baseline never touched the array.\par
+\textbf{Merged passes} runs up to nine minor steps inside one kernel launch. Its 1.77 times speedup matches the drop from 465 launches to 261, which suggests that the gain comes from fewer trips through the whole array.\par
+\textbf{Four pairs} builds on the merged version by having each thread process four index pairs. A block then covers 2048 values instead of 512, so up to eleven minor steps fit in one launch. This version sorts 32-bit integers, and the others sort floats of the same size.
+
+\end{document}

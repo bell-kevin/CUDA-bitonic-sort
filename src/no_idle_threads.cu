@@ -1,9 +1,14 @@
 /*
  * Parallel bitonic sort using CUDA.
+ *
+ * Version 2: every thread compares one pair, so none sit idle.
+ *
  * Compile with
- * nvcc -arch=sm_11 bitonic_sort.cu
+ * nvcc -arch=sm_86 src/no_idle_threads.cu -o no_idle_threads
+ *
+ * Starting code: https://gist.github.com/mre/1392067
  * Based on http://www.tools-of-computing.com/tc/CS/Sorts/bitonic_sort.htm
- * License: BSD 3
+ * License of the starting code: BSD 3
  */
 
 #include <stdlib.h>
@@ -12,7 +17,7 @@
 #include <chrono>
 
 /* Array size must be a power of 2 */
-/* Use 2^30 values for the final timing comparison. */
+/* The published timings sort 2^30 values. */
 #define ARRAY_SIZE (1<<30)
 /* Threads per block */
 #define THREADS 256
@@ -55,9 +60,9 @@ bool verify_sorted(const float *arr, int length) {
 }
 
 /*
- * Modification #1 - prevent throwing away threads. Each CUDA thread now works
- * on exactly one pair of indexes without the ixj > i check. The new indexing
- * logic computes unique pairs for every thread.
+ * Each CUDA thread works on exactly one pair of indexes, without the baseline's
+ * ixj > i check that sent half of the threads away. The indexing below gives
+ * every thread a pair of its own.
  */
 __global__ void bitonic_sort_step(float *dev_values, unsigned int j, unsigned int k)
 {
