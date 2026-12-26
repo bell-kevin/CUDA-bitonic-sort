@@ -1,9 +1,15 @@
 /*
  * Parallel bitonic sort using CUDA.
+ *
+ * Baseline: the published sort, plus kernel timing and a check of the
+ * result. One thread per value, so half of the threads have nothing to do.
+ *
  * Compile with
- * nvcc -arch=sm_11 bitonic_sort.cu
+ * nvcc -arch=sm_86 src/baseline.cu -o baseline
+ *
+ * Starting code: https://gist.github.com/mre/1392067
  * Based on http://www.tools-of-computing.com/tc/CS/Sorts/bitonic_sort.htm
- * License: BSD 3
+ * License of the starting code: BSD 3
  */
 
 #include <stdlib.h>
@@ -13,7 +19,7 @@
 
 /* Every thread gets exactly one value in the unsorted array. */
 /*
- * For the final timing comparison the README requests sorting 2^30 values.
+ * The published timings sort 2^30 values.
  * With 512 threads per block this requires 2^21 blocks.
  */
 #define THREADS 512       // 2^9
